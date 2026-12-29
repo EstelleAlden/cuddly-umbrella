@@ -202,14 +202,16 @@ object ApkRepository {
         return String.format("%.1f %s", v, units[i])
     }
 
-    /** 文字預覽判斷：副檔名 + 內容嗅探（NUL 位元組比例）。 */
+    /**
+     * 文字預覽判斷：以實際編碼偵測/二進位簽名為準，副檔名只作輔助。
+     * 舊版只要副檔名像文字就回 true，之後 UI 又硬用 UTF-8 解碼，
+     * Big5/GB18030/UTF-16 與偽裝成 .txt 的二進位都會變亂碼。
+     */
     fun looksLikeText(name: String, bytes: ByteArray): Boolean {
-        val ext = name.substringAfterLast('.', "").lowercase()
-        if (ext in TEXT_EXTENSIONS) return true
         if (bytes.isEmpty()) return true
-        val sample = bytes.take(4096)
-        val nul = sample.count { it == 0.toByte() }
-        return nul == 0
+        if (EncodingDetector.decodeTextOrNull(bytes, truncated = true) != null) return true
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return ext in TEXT_EXTENSIONS && bytes.none { it == 0.toByte() }
     }
 
     val TEXT_EXTENSIONS = setOf(

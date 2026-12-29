@@ -15,6 +15,7 @@ import com.estelle.apkexplorer.core.BatchProcessor
 import com.estelle.apkexplorer.core.DecompileOptions
 import com.estelle.apkexplorer.core.DecompileService
 import com.estelle.apkexplorer.core.DecompilerFactory
+import com.estelle.apkexplorer.core.EncodingDetector
 import com.estelle.apkexplorer.core.FileOps
 import com.estelle.apkexplorer.core.KeyStoreLoader
 import com.estelle.apkexplorer.core.ProjectAutoSaver
@@ -390,7 +391,12 @@ object ToolsScreen {
         host.choice("strings.xml 翻譯", listOf("選 strings.xml 檔批次翻譯", "貼上 XML 批次翻譯")) { act ->
             when (act) {
                 0 -> host.pickFile("text/xml") { file ->
-                    EditorDialogs.translateStringsXml(context, host, file.readText(), "strings-translated.xml")
+                    // 依 XML 宣告/BOM/Big5/GB18030/UTF-16 解碼，不可硬用 UTF-8。
+                    val decoded = runCatching {
+                        EncodingDetector.decodeTextOrNull(file.readBytes())?.text
+                    }.getOrNull()
+                    if (decoded == null) host.toast("無法辨識 strings.xml 編碼或內容不是文字")
+                    else EditorDialogs.translateStringsXml(context, host, decoded, "strings-translated.xml")
                 }
                 1 -> host.input("貼上 strings.xml", "<resources>…", multiline = true) { xml ->
                     EditorDialogs.translateStringsXml(context, host, xml, "strings-translated.xml")

@@ -44,7 +44,8 @@
   NEEDED/SONAME）、ASCII/UTF-16LE 字串列表、hex dump/搜尋/修補、
   同長度字串替換（較短 NUL 補齊、較長拒絕，不破壞檔案佈局）、匯出檔案。
 - **文檔編輯器核心**（`TextDocument` / `EncodingDetector`）：編碼偵測
-  （BOM、UTF-8 驗證、UTF-16 NUL 啟發、Big5/GB18030 評分）、行號模型
+  （BOM、XML/HTML 宣告、UTF-8 驗證、UTF-16/32 候選評分、Big5/GB18030 評分；
+  `decodeTextOrNull` 供解釋/翻譯/預覽/搜尋共用，二進位內容不硬解成文字）、行號模型
   （行編輯/插入/刪除、1-based 行號）、換行風格與結尾換行保留、
   搜尋取代（大小寫/全字/regex 群組參照）、undo/redo、原編碼存檔。
 - **翻譯**（`TranslationService` / `GoogleTranslator` / `BingTranslator`）：
@@ -243,4 +244,6 @@ PKCS#7 區塊匯出再解析、證書 PEM/DER 匯出往返、合成 v2 Signing B
 證書提取與 v1 去重、未簽名/不存在/非 ZIP 處理。
 `FileAttributesTest.kt`：完整路徑/檔案名一鍵複製、可複製欄位與校驗碼、
 資料夾屬性、APK entry 虛擬路徑屬性、長按選單依類型產生、複製動作分派。
-全套 78 項測試（Kotlin 2.0.20 + android-35 android.jar 本機編譯執行）。
+`EncodingDisplayTest.kt`：Big5/GB18030/UTF-16 與宣告編碼解碼後進中文解釋、
+二進位 entry 攔截、截斷預覽不留 U+FFFD、雙重編碼亂碼修復、Big5 搜尋片段。
+全套 84 項測試（Kotlin 2.0.20 + android-35 android.jar 本機編譯執行）。

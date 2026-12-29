@@ -102,7 +102,9 @@ object SearchEngine {
                     continue
                 }
                 totalRead += bytes.size
-                val text = bytes.toString(Charsets.UTF_8)
+                // 依 BOM/宣告/Big5/GB18030/UTF-16 偵測解碼；二進位內容直接跳過，
+                // 避免搜尋結果 snippet 出現 UTF-8 硬解的亂碼。
+                val text = EncodingDetector.decodeTextOrNull(bytes)?.text ?: continue
                 text.lineSequence().forEachIndexed { lineIdx, line ->
                     if (!full() && matches(line)) {
                         hits += SearchHit(

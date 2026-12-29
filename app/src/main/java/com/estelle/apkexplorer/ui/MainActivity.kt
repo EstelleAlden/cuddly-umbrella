@@ -32,6 +32,7 @@ import com.estelle.apkexplorer.core.DecompileOptions
 import com.estelle.apkexplorer.core.DecompileService
 import com.estelle.apkexplorer.core.DecompilerFactory
 import com.estelle.apkexplorer.core.DexParser
+import com.estelle.apkexplorer.core.EncodingDetector
 import com.estelle.apkexplorer.core.FileAttributes
 import com.estelle.apkexplorer.core.FileOps
 import com.estelle.apkexplorer.core.LongPressAction
@@ -484,7 +485,15 @@ class MainActivity : ComponentActivity(), UiHost {
                 LongPressAction.EDIT_SO -> EditorDialogs.soEditor(this, this, file.name, file.readBytes()) { out ->
                     runIo("保存 SO") { file.writeBytes(out); "已保存：${file.absolutePath}" }
                 }
-                LongPressAction.TRANSLATE -> EditorDialogs.translate(this, this, runCatching { file.readText() }.getOrDefault(""))
+                LongPressAction.TRANSLATE -> runIo("讀取檔案") {
+                    val decoded = decodeFileText(file, 4000)
+                    if (decoded == null) {
+                        "這是二進位檔案，不能直接翻譯；請改用 Hex／SO／DEX 類別等對應工具。"
+                    } else {
+                        runOnUiThread { EditorDialogs.translate(this, this, decoded) }
+                        null
+                    }
+                }
                 LongPressAction.BOOKMARK -> {
                     appData.bookmarks.addBookmark(file.absolutePath)
                     toast("已加入書籤")
@@ -571,7 +580,7 @@ class MainActivity : ComponentActivity(), UiHost {
                     val bytes = readEntryFull(entryPath)
                     runOnUiThread {
                         val content = if (entryPath == "AndroidManifest.xml" && AxmlDecoder.isBinaryXml(bytes)) {
-                            (current.decodedManifest ?: "").toByteArray()
+                            (current.decodedManifest ?: "").toByteArray(Charsets.UTF_8)
                         } else bytes
                         EditorDialogs.textEditor(this, this, entry.name, content, null)
                     }
@@ -593,14 +602,24 @@ class MainActivity : ComponentActivity(), UiHost {
                 }
                 "DEX 類別" -> switchTab("DEX")
                 "翻譯內容" -> runIo("讀取 entry") {
-                    val text = readEntryFull(entryPath).toString(Charsets.UTF_8)
-                    runOnUiThread { EditorDialogs.translate(this, this, text.take(4000)) }
-                    null
+                    val text = entryTextForDisplay(entryPath, 4000)
+                    if (text == null) {
+                        "這是二進位 entry，不能直接翻譯；DEX 請到 DEX 分頁選類別，" +
+                            "resources.arsc 請用「arsc 字串列表」，.so 請用 SO 編輯。"
+                    } else {
+                        runOnUiThread { EditorDialogs.translate(this, this, text) }
+                        null
+                    }
                 }
                 "程式碼中文解釋" -> runIo("讀取 entry") {
-                    val text = readEntryFull(entryPath).toString(Charsets.UTF_8)
-                    runOnUiThread { EditorDialogs.explain(this, this, text.take(8000)) }
-                    null
+                    val text = entryTextForDisplay(entryPath, 8000)
+                    if (text == null) {
+                        "這是二進位 entry，不能把原始位元組當程式碼解釋；" +
+                            "DEX 請到 DEX 分頁選類別，resources.arsc 請用「arsc 字串列表」，.so 請用 SO 編輯。"
+                    } else {
+                        runOnUiThread { EditorDialogs.explain(this, this, text) }
+                        null
+                    }
                 }
             }
         }
@@ -613,6 +632,65 @@ class MainActivity : ComponentActivity(), UiHost {
         return ApkRepository.readEntry(current.apk, entryPath, entry.size.toInt().coerceAtLeast(1)).bytes
     }
 
+    /**
+     * 取得可安全送進翻譯/中文解釋的 entry 文字。
+     *
+     * 舊版對所有 entry 直接 `toString(Charsets.UTF_8)`：Big5、GB18030、
+     * UTF-16 會亂碼；classes.dex、.so、resources.arsc、二進位 Manifest
+     * 更會把整段二進位硬解後塞進解釋器。這裡依格式分流：
+     * Manifest 用已解碼 XML、DEX 用 Smali 骨架、一般文字用編碼偵測，
+     * 其餘二進位回傳 null，由呼叫端提示改用對應工具。
+     */
+    private fun entryTextForDisplay(entryPath: String, maxChars: Int): String? {
+        val current = analysis ?: return null
+        val entry = current.apk.entry(entryPath) ?: return null
+        if (entryPath == "AndroidManifest.xml") {
+            current.decodedManifest?.let { return safeTake(it, maxChars) }
+        }
+        if (entry.extension == "dex") {
+            val classes = current.dexFiles
+                .firstOrNull { it.dexName == entry.name }?.classes.orEmpty()
+            if (classes.isEmpty()) return null
+            val sb = StringBuilder()
+            for (cls in classes) {
+                if (sb.isNotEmpty()) sb.append("\n\n")
+                sb.append(DexParser.smaliSkeleton(cls))
+                if (sb.length >= maxChars) break
+            }
+            return safeTake(sb.toString(), maxChars)
+        }
+        if (entry.extension in setOf("so", "arsc", "apk", "zip", "jar", "class") ||
+            entryPath == "resources.arsc"
+        ) return null
+
+        // 只讀足夠產生 maxChars 的前段；UTF-16 每字 2 bytes，512KB 綽綽有餘，
+        // 也避免為了預覽/解釋把 64MB entry 全部載入記憶體。
+        val cap = minOf(entry.size, 512L * 1024L).toInt().coerceAtLeast(1)
+        val sample = ApkRepository.readEntry(current.apk, entryPath, cap)
+        val decoded = EncodingDetector.decodeTextOrNull(sample.bytes, sample.truncated)
+            ?: return null
+        return safeTake(decoded.text, maxChars)
+    }
+
+    /** 讀取 SD 檔案文字（翻譯用）：編碼偵測 + 二進位攔截 + 安全截斷。 */
+    private fun decodeFileText(file: File, maxChars: Int): String? {
+        if (!file.isFile) return null
+        val cap = minOf(file.length(), 512L * 1024L).toInt().coerceAtLeast(1)
+        val bytes = file.inputStream().use { it.readNBytesCompat(cap) }
+        val decoded = EncodingDetector.decodeTextOrNull(
+            bytes, truncated = file.length() > bytes.size,
+        ) ?: return null
+        return safeTake(decoded.text, maxChars)
+    }
+
+    /** 截斷字串但不切開 surrogate pair，避免尾端出現假亂碼。 */
+    private fun safeTake(text: String, maxChars: Int): String {
+        if (text.length <= maxChars) return text
+        var end = maxChars.coerceAtLeast(0)
+        if (end > 0 && text[end - 1].isHighSurrogate()) end--
+        return text.substring(0, end)
+    }
+
     private fun previewEntry(entryPath: String) {
         val current = analysis ?: return
         runIo("預覽") {
@@ -622,10 +700,10 @@ class MainActivity : ComponentActivity(), UiHost {
                 entryPath == "AndroidManifest.xml" -> current.decodedManifest ?: "（解碼失敗）"
                 entry != null && entry.extension in MEDIA_EXTS ->
                     MediaInfo.inspect(sample.bytes, sample.totalSize, entry.name).toReport()
-                ApkRepository.looksLikeText(entryPath, sample.bytes) ->
-                    sample.bytes.toString(Charsets.UTF_8) +
-                        if (sample.truncated) "\n…（已截斷）" else ""
-                else -> ApkRepository.hexDump(sample.bytes, 4096)
+                else -> EncodingDetector.decodeTextOrNull(sample.bytes, sample.truncated)
+                    ?.let { decoded ->
+                        decoded.text + if (sample.truncated) "\n…（已截斷）" else ""
+                    } ?: ApkRepository.hexDump(sample.bytes, 4096)
             }
         }
     }

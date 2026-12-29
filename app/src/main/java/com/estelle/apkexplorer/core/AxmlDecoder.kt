@@ -29,11 +29,15 @@ object AxmlDecoder {
         return (buf.getShort(0).toInt() and 0xFFFF) == CHUNK_XML
     }
 
-    /** 解碼；若本身就是純文字 XML 直接回傳原文。 */
+    /** 解碼；若本身就是純文字 XML，依宣告/BOM/偵測編碼回傳原文。 */
     fun decode(bytes: ByteArray): String {
-        val head = bytes.take(64).toByteArray().toString(Charsets.UTF_8).trimStart()
-        if (head.startsWith("<")) return bytes.toString(Charsets.UTF_8)
-        if (!isBinaryXml(bytes)) throw ApkParseException("不是二進位 XML（AXML）格式")
+        if (!isBinaryXml(bytes)) {
+            // 純文字 XML 可能宣告 Big5/GB18030 或使用 UTF-16；不可硬用 UTF-8，
+            // 否則中文屬性值會在進解釋/預覽前就先變成亂碼。
+            val text = EncodingDetector.decodeTextOrNull(bytes)?.text?.trimStart()
+            if (text?.startsWith("<") == true) return text
+            throw ApkParseException("不是二進位 XML（AXML）格式")
+        }
         val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         var strings: List<String> = emptyList()
         val nsPrefixes = mutableMapOf<String, String>() // uri -> prefix

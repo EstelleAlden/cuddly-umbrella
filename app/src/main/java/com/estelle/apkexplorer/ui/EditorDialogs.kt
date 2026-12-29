@@ -236,7 +236,7 @@ object EditorDialogs {
             host.appData.saveTranslationData()
             val out = com.estelle.apkexplorer.core.AndroidStringsXml.build(entries, translations)
             val target = host.outputFile(baseName)
-            target.writeText(out)
+            target.writeText(out, Charsets.UTF_8)
             "已翻譯 ${translations.size}/${entries.size} 條，另存：${target.absolutePath}"
         }
     }

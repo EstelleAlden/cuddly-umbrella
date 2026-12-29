@@ -1,5 +1,10 @@
 package com.estelle.apkexplorer.core
 
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
+
 /**
  * 程式碼解釋核心：選取 Java / Kotlin / Smali 程式碼片段，產生中文說明。
  *
@@ -119,8 +124,12 @@ object CodeExplainer {
         language: CodeLanguage = CodeLanguage.UNKNOWN,
         startLine: Int = 1,
     ): CodeExplanation {
-        val lang = if (language == CodeLanguage.UNKNOWN) detectLanguage(code) else language
-        val rawLines = code.replace("\r\n", "\n").replace('\r', '\n').split("\n")
+        // 先修復常見的「UTF-8 被當 Latin-1/Windows-1252」雙重編碼亂碼，
+        // 並把控制字元/落單 surrogate 轉成可見跳脫；否則 toText() 原樣回顯
+        // 程式碼時，中文說明旁邊仍會是一整段亂碼。
+        val normalizedCode = normalizeCodeForDisplay(code)
+        val lang = if (language == CodeLanguage.UNKNOWN) detectLanguage(normalizedCode) else language
+        val rawLines = normalizedCode.replace("\r\n", "\n").replace('\r', '\n').split("\n")
         // 去掉結尾因換行產生的空行，但保留中間空行（行號要對得上原檔）
         val trimmed = rawLines.dropLastWhile { it.isBlank() }
         val lines = mutableListOf<LineExplanation>()
@@ -135,7 +144,7 @@ object CodeExplainer {
         for (l in lines) for (c in l.categories) counts[c] = (counts[c] ?: 0) + 1
         val sortedCounts = counts.entries.sortedByDescending { it.value }
             .associate { it.key to it.value }
-        val (score, reasons) = obfuscation(code, lang)
+        val (score, reasons) = obfuscation(normalizedCode, lang)
         val risks = aggregateRisks(hits, lines)
         return CodeExplanation(
             language = lang,
@@ -147,6 +156,92 @@ object CodeExplainer {
             obfuscationReasons = reasons,
         )
     }
+
+
+    /**
+     * 正規化要顯示的程式碼：移除 BOM、逐行修復雙重編碼亂碼、跳脫控制字元。
+     * 逐行處理可避免正確中文與亂碼註解混在同一檔時整段修復失敗。
+     */
+    private fun normalizeCodeForDisplay(code: String): String =
+        code.removePrefix("\uFEFF")
+            .split("\n")
+            .joinToString("\n") { sanitizeDisplayLine(repairMojibakeLine(it)) }
+
+    private fun repairMojibakeLine(line: String): String {
+        val markers = line.count { it in MOJIBAKE_MARKERS || it.code in 0x80..0x9F }
+        if (markers < 2) return line
+        val originalScore = mojibakeScore(line)
+        var best: String? = null
+        var bestScore = originalScore
+        for (charsetName in listOf("ISO-8859-1", "windows-1252")) {
+            val bytes = strictEncode(line, Charset.forName(charsetName)) ?: continue
+            val candidate = strictDecodeUtf8(bytes) ?: continue
+            val candidateCjk = candidate.count { it.code in 0x4E00..0x9FFF }
+            val candidateScore = mojibakeScore(candidate)
+            // 必須真的還原出中文且明顯變乾淨，才接受；避免誤傷歐文註解。
+            if (candidateCjk >= 2 && candidateScore > bestScore + 4) {
+                best = candidate
+                bestScore = candidateScore
+            }
+        }
+        return best ?: line
+    }
+
+    private fun mojibakeScore(text: String): Int {
+        var score = 0
+        for (ch in text) {
+            score += when {
+                ch.code in 0x4E00..0x9FFF -> 4
+                ch in MOJIBAKE_MARKERS -> -3
+                ch.code in 0x80..0x9F || ch == '\uFFFD' -> -10
+                ch.code < 0x20 && ch !in "\t\r" -> -10
+                else -> 0
+            }
+        }
+        return score
+    }
+
+    private fun strictEncode(text: String, charset: Charset): ByteArray? = try {
+        val buffer = charset.newEncoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .encode(CharBuffer.wrap(text))
+        ByteArray(buffer.remaining()).also { buffer.get(it) }
+    } catch (e: Exception) { null }
+
+    private fun strictDecodeUtf8(bytes: ByteArray): String? = try {
+        Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes)).toString()
+    } catch (e: Exception) { null }
+
+    private fun sanitizeDisplayLine(line: String): String {
+        val sb = StringBuilder(line.length)
+        var i = 0
+        while (i < line.length) {
+            val ch = line[i]
+            when {
+                ch == '\u0000' -> sb.append("\\0")
+                ch == '\u001B' -> sb.append("\\u001B")
+                ch.code < 0x20 && ch != '\t' && ch != '\r' ->
+                    sb.append("\\u").append(ch.code.toString(16).uppercase().padStart(4, '0'))
+                ch.code == 0x7F -> sb.append("\\u007F")
+                ch.isHighSurrogate() -> {
+                    if (i + 1 < line.length && line[i + 1].isLowSurrogate()) {
+                        sb.append(ch).append(line[i + 1]); i++
+                    } else sb.append('\uFFFD')
+                }
+                ch.isLowSurrogate() -> sb.append('\uFFFD')
+                else -> sb.append(ch)
+            }
+            i++
+        }
+        return sb.toString()
+    }
+
+    private const val MOJIBAKE_MARKERS =
+        "ÃÂâäåæçèéêëìíîïðñòóôõöøùúûüýþÿ€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ¡¢£¤¥¦§¨©ª«¬®¯°±²³´µ¶·¸¹º»¼½¾¿"
 
     /** 自動偵測語言：Smali 特徵最明顯，其次 Kotlin 關鍵字，其餘視為 Java。 */
     fun detectLanguage(code: String): CodeLanguage {
