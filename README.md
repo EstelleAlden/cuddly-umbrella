@@ -1,8 +1,29 @@
-# APK 反編譯核心（ApkExplorer）
+# ApkExplorer（APK 反編譯檔案總管）
 
-進階級安卓 APK 分析的**核心邏輯**，目前不含 UI（介面之後再接）。
-純 Kotlin、無第三方解析依賴，`minSdk 26 / compileSdk 36`，
-Gradle 與簽名設定比照 cuddly-umbrella（`ANDROID_` 前綴 secrets）。
+進階級安卓 APK 反編譯工具，**像檔案總管一樣**操作：SD 全管理瀏覽、
+點 APK 反編譯、長按選單（複製完整路徑/檔案名、屬性、壓縮/解壓、簽名…）。
+核心純 Kotlin、無第三方解析依賴；UI 為 Views + Compose 設定頁，
+`minSdk 26 / compileSdk 36`，Gradle 與簽名設定比照 cuddly-umbrella
+（`ANDROID_` 前綴 secrets）。
+
+## UI 分頁（2026-12-29 整合 UI zip 並補齊選項）
+
+- **檔案**：SD 檔案總管（全部檔案存取授權入口、新增文件/資料夾、書籤、
+  最近開啟、排序/隱藏檔設定、複製/移動貼上、長按全選單）。
+- **APK**：APK 內目錄導航、Manifest、分析報告、全域搜尋、entry 預覽/
+  匯出/編輯（文檔/Hex/SO 另存）、媒體資訊、arsc 字串、翻譯、中文解釋。
+- **程式**：已安裝程式篩選/搜尋/排序、點選反編譯、抽取 APK（含 split）、詳情。
+- **DEX**：類別搜尋、點類別反編譯並自動保存、Smali 骨架、欄位/方法、解釋；
+  全部反編譯逐類別即時落檔。
+- **媒體**：圖片/音訊/MP4 檔頭資訊 + Hex 預覽，點卡片開 entry 選單。
+- **工具**：報告/Manifest 匯出、解壓、簽名提取/驗證/自定義簽名（密碼不保存）、
+  重打包、arsc 字串、strings.xml 批次翻譯、文檔/Hex/SO 編輯器、即時翻譯
+  （Google 預設/Bing/人工）、程式碼中文解釋、批次改名/解壓/壓縮、Root 狀態/瀏覽、
+  App 資料備份匯出/匯入。
+- **設定（Compose）**：檔案總管/翻譯引擎/簽名設定、書籤最近管理、備份、資料清除，
+  全部即改即存到 App 私有目錄。
+
+輸出檔案預設存 `Download/ApkExplorer`（無全檔案權限時存 App 外部目錄）。
 
 ## 功能
 
