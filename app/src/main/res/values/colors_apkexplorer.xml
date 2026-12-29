@@ -9,4 +9,5 @@
     <color name="apk_status_ok">#15803D</color>
     <color name="apk_status_warn">#B45309</color>
     <color name="apk_status_error">#B91C1C</color>
+<color name="ic_launcher_background">#7C4DFF</color>
 </resources>
