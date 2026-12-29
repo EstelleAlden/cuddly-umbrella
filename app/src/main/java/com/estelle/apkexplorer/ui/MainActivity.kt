@@ -81,6 +81,9 @@ class MainActivity : ComponentActivity(), UiHost {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { if (!handleBack()) { isEnabled=false; onBackPressedDispatcher.onBackPressed() } }
+        })
         migrateOldBookmarks()
         appData = AppDataStore(filesDir)
         val lastDir = appData.settings.lastBrowseDir
@@ -748,16 +751,15 @@ class MainActivity : ComponentActivity(), UiHost {
         layoutParams = LinearLayout.LayoutParams(-1, dp(1))
     }
 
-    @Deprecated("使用 OnBackPressedDispatcher 可替代")
-    override fun onBackPressed() {
-        when {
-            activeTab == Tab.FILES && browseDir.parentFile != null &&
-                browseDir.absolutePath != Environment.getExternalStorageDirectory().absolutePath ->
-                navigateDir(browseDir.parentFile!!)
-            activeTab == Tab.APK && apkDir.isNotEmpty() ->
-                navigateApkDir(apkDir.trimEnd('/').substringBeforeLast('/', ""))
-            else -> super.onBackPressed()
+    fun handleBack(): Boolean = when {
+        activeTab == Tab.FILES && browseDir.parentFile != null &&
+            browseDir.absolutePath != Environment.getExternalStorageDirectory().absolutePath -> {
+            navigateDir(browseDir.parentFile!!); true
         }
+        activeTab == Tab.APK && apkDir.isNotEmpty() -> {
+            navigateApkDir(apkDir.trimEnd('/').substringBeforeLast('/', "")); true
+        }
+        else -> false
     }
 
     override fun onDestroy() {
