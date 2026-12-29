@@ -688,7 +688,7 @@ internal object JarManifest {
         parts.add(sectionBytes(mainAttrs))
         for (section in manifest.entrySections) {
             val attrs = linkedMapOf(
-                "Name" to section.name!!,
+                "Name" to section.name ?: "",
                 digest.manifestAttribute to digestBase64(section.rawBytes),
             )
             parts.add(sectionBytes(attrs))
