@@ -108,6 +108,12 @@ Gradle 與簽名設定比照 cuddly-umbrella（`ANDROID_` 前綴 secrets）。
   （逾時/exit code/stderr）、列表（ls -la 解析）、讀寫 bytes（base64）、
   複製/移動/刪除（拒刪系統一級目錄）/mkdir/chmod/chown、抽取到一般路徑；
   路徑 shell 引號跳脫，執行器可注入方便測試。
+- **程式碼解釋**（`CodeExplainer`）：選取 Java/Kotlin/Smali 片段產生中文說明。
+  規則型引擎（不連網）：逐行偵測網路請求、檔案操作、加密、反射、Intent、
+  權限、動態載入、程序執行、資料庫、WebView、裝置資訊、反除錯與混淆特徵，
+  抽出網址/權限名/演算法等關鍵細節寫進解釋；彙總風險提示（含組合風險，
+  如網路+動態載入＝疑似下載程式碼執行）與混淆程度評分（0–100 附原因）；
+  `explain(code, language, startLine)` 回傳結構化結果，`toText()` 產生全文說明。
 - **匯出**：單檔、資料夾/整包重新打包 ZIP、解碼 Manifest、
   Smali 骨架、文字分析報告（`ApkAnalyzer.buildReport`），全部串流寫出。
 
@@ -152,6 +158,9 @@ ApkRepository.exportEntry(analysis.apk, "classes.dex", outputStream)
 - Google/Bing 翻譯用的是公開網頁非官方端點，免金鑰但可能改版/限流；
   解析失敗丟 `TranslationException`，可切引擎或改人工翻譯。
   strings 批次只處理 `<string>`，string-array/plurals 未涵蓋。
+- 程式碼解釋是規則型表面特徵比對，不做語意/資料流分析；
+  刻意偽裝或重度混淆的程式碼可能漏判，風險提示是提醒人工複查，
+  不是惡意判定。
 
 ## 簽名（CI）
 
@@ -182,3 +191,6 @@ v2 要求無引擎時丟例外且不留輸出、簽名區塊偵測。
 批次改名與取消、書籤/最近開啟持久化與 prune、
 Root 假執行器（ls 解析、base64 讀檔、引號跳脫、拒刪系統目錄）、
 Smali 文件解析/方法編輯/檢查與無引擎報錯。
+`CodeExplainerTest.kt`：Java/Kotlin/Smali 語言偵測、逐行中文解釋
+（網址/權限/演算法抽取、弱加密指出）、風險彙總與組合風險、
+混淆評分、行號偏移與全文輸出。
