@@ -133,6 +133,20 @@ class BookmarkStore(
         return removed
     }
 
+    /** 整批取代書籤與最近開啟（備份匯入用），路徑去重、最近開啟裁到上限。 */
+    @Synchronized
+    fun replaceAll(newBookmarks: List<Bookmark>, newRecents: List<RecentItem>) {
+        bookmarks.clear()
+        bookmarks += newBookmarks.distinctBy { normalize(it.path) }
+            .map { it.copy(path = normalize(it.path)) }
+        recents.clear()
+        recents += newRecents.distinctBy { normalize(it.path) }
+            .map { it.copy(path = normalize(it.path)) }
+            .sortedByDescending { it.openedAtMillis }
+            .take(maxRecent)
+        save()
+    }
+
     // ------------------------------------------------------------ 持久化
 
     private fun normalize(path: String): String =

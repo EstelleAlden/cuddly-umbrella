@@ -56,6 +56,8 @@ class TranslationMemory {
 
     fun all(): List<TranslationEntry> = entries.values.toList()
 
+    fun clear() = entries.clear()
+
     fun saveTo(file: File) {
         file.parentFile?.mkdirs()
         file.writeText(all().joinToString("\n") { e ->
@@ -115,6 +117,11 @@ class Glossary {
             it.targetLang == LangCodes.normalize(targetLang) }
         terms += Term(source, target, LangCodes.normalize(sourceLang), LangCodes.normalize(targetLang))
     }
+
+    /** 全部術語（備份匯出用）。 */
+    fun all(): List<Term> = terms.toList()
+
+    fun clear() = terms.clear()
 
     fun termsFor(sourceLang: String, targetLang: String): List<Term> =
         terms.filter { it.targetLang == LangCodes.normalize(targetLang) &&

@@ -114,6 +114,26 @@ Gradle 與簽名設定比照 cuddly-umbrella（`ANDROID_` 前綴 secrets）。
   抽出網址/權限名/演算法等關鍵細節寫進解釋；彙總風險提示（含組合風險，
   如網路+動態載入＝疑似下載程式碼執行）與混淆程度評分（0–100 附原因）；
   `explain(code, language, startLine)` 回傳結構化結果，`toText()` 產生全文說明。
+- **App 資料保存**（`AppDataStore`）：設定、書籤、最近開啟、翻譯記憶、
+  詞彙表、簽名設定、專案狀態統一存 App 私有目錄
+  （`context.filesDir/apkexplorer/`：settings.json / signing.json /
+  bookmarks.tsv / translation-memory.tsv / glossary.tsv / projects.json /
+  backups/）。簽名設定只存 keystore 路徑/別名/選項，**密碼絕不落檔**；
+  整包備份匯出/匯入 JSON（REPLACE 清空套用、MERGE 合併；匯入時混入的
+  密碼類欄位一律剔除並警告），原子寫入，單檔損壞退回預設不崩。
+- **簽名提取**（`SignatureExtractor`）：從 APK 提取簽名證書與指紋
+  （SHA-256/SHA-1/MD5，冒號格式與純 hex），來源涵蓋 v1 PKCS#7 內嵌證書
+  與 v2/v3/v3.1 Signing Block signer 證書（長度前綴巢狀解析、隨機存取
+  不整檔載入），同證書多方案以指紋去重合併；PKCS#7 區塊原檔匯出
+  （CERT.RSA 等）、證書匯出 PEM（.pem）/DER（.cer）、PEM 編解碼、
+  提取報告。只解析證書不做密碼學驗證（驗證見 `ApkSignatureVerifier`）。
+- **長按選單/屬性**（`FileAttributes` / `LongPressMenu`）：屬性模型含
+  可複製欄位（檔案名、完整路徑、所在目錄、主檔名、副檔名、大小、
+  修改時間、MD5/SHA-256 選算），完整路徑與檔案名一鍵複製；
+  剪貼簿介面 `Clipboard`（Android 實作 `AndroidClipboard`、測試用
+  `InMemoryClipboard`）；APK 內 entry 虛擬路徑屬性（`<apk>!/<entry>`）；
+  長按選單依類型產生（APK 加反編譯/提取簽名/簽名/安裝、ZIP 加解壓、
+  SO/文字加對應編輯，複製路徑/檔名/屬性永遠在列）。
 - **匯出**：單檔、資料夾/整包重新打包 ZIP、解碼 Manifest、
   Smali 骨架、文字分析報告（`ApkAnalyzer.buildReport`），全部串流寫出。
 
@@ -194,3 +214,12 @@ Smali 文件解析/方法編輯/檢查與無引擎報錯。
 `CodeExplainerTest.kt`：Java/Kotlin/Smali 語言偵測、逐行中文解釋
 （網址/權限/演算法抽取、弱加密指出）、風險彙總與組合風險、
 混淆評分、行號偏移與全文輸出。
+`AppDataTest.kt`：私有目錄佈局與跨實例持久化、預設值、簽名不存密碼
+（含匯入剔除）、備份匯出/匯入 REPLACE 與 MERGE、專案 touch/刪除、
+損壞檔退回預設、無效備份拒絕、清空保留備份、JSON 跳脫往返。
+`SignatureExtractorTest.kt`：keytool 產生金鑰簽 v1 後提取證書/指紋、
+PKCS#7 區塊匯出再解析、證書 PEM/DER 匯出往返、合成 v2 Signing Block
+證書提取與 v1 去重、未簽名/不存在/非 ZIP 處理。
+`FileAttributesTest.kt`：完整路徑/檔案名一鍵複製、可複製欄位與校驗碼、
+資料夾屬性、APK entry 虛擬路徑屬性、長按選單依類型產生、複製動作分派。
+全套 78 項測試（Kotlin 2.0.20 + android-35 android.jar 本機編譯執行）。
