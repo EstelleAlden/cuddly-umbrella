@@ -1,13 +1,12 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
 }
 android {
-    namespace = "dev.pyktstudio"
+    namespace = "com.estelle.apkexplorer"
     compileSdk = 36
     defaultConfig {
-        applicationId = "dev.pyktstudio"
+        applicationId = "com.estelle.apkexplorer"
         minSdk = 26
         targetSdk = 36
         versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
@@ -25,21 +24,28 @@ android {
         }
     }
     buildTypes {
+        val hasReleaseKey = !System.getenv("KEYSTORE_PATH").isNullOrBlank()
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (hasReleaseKey) signingConfigs.getByName("release")
+                            else signingConfigs.getByName("debug")
         }
-        debug { signingConfig = signingConfigs.getByName("release") }
+        debug {
+            signingConfig = if (hasReleaseKey) signingConfigs.getByName("release")
+                            else signingConfigs.getByName("debug")
+        }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
-    buildFeatures { compose = true }
 }
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2025.12.00"))
-    implementation("androidx.activity:activity-compose:1.12.0")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.compose.ui:ui")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // jadx DEX bytecode 反編譯引擎。核心經反射呼叫（Decompiler.kt 的
+    // JadxEngine），不直接 import jadx 類別，所以用 compileOnly 宣告：
+    // 編譯期有依賴、APK 預設不打包，執行期偵測不到就自動退回
+    // SmaliSkeletonEngine。要在裝置上真的跑 jadx，把 compileOnly 改
+    // implementation 並實機驗證（jadx-core 是桌面 JVM 函式庫，
+    // Android 相容性與體積需實測）。
+    compileOnly("io.github.skylot:jadx-core:1.5.0")
+    testImplementation("junit:junit:4.13.2")
 }
